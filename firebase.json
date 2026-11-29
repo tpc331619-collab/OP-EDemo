@@ -9,6 +9,8 @@
       "**/node_modules/**",
       "dist/**",
       "build-single.mjs",
+      "editor.html",
+      "editor.js",
       "*.bat",
       "*.cmd",
       "*.ps1",

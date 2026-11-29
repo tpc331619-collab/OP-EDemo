@@ -82,6 +82,11 @@
           .join('');
         return `<div class="table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
       }
+      case 'image': {
+        if (!block.src) return '';
+        const cap = block.caption ? `<figcaption>${formatInline(block.caption)}</figcaption>` : '';
+        return `<figure class="doc-figure"><img src="${escapeHtml(block.src)}" alt="${escapeHtml(block.caption || '說明圖片')}" loading="lazy" />${cap}</figure>`;
+      }
       default:
         return '';
     }
@@ -193,6 +198,33 @@
     localStorage.setItem('manual-theme', next);
   });
 
+  // 字體大小調整 (85% ~ 145%)
+  const FONT_MIN = 0.85;
+  const FONT_MAX = 1.45;
+  const FONT_STEP = 0.1;
+  let fontScale = parseFloat(localStorage.getItem('manual-font-scale')) || 1;
+  fontScale = Math.min(FONT_MAX, Math.max(FONT_MIN, fontScale));
+
+  const fontDecBtn = document.getElementById('fontDecBtn');
+  const fontIncBtn = document.getElementById('fontIncBtn');
+
+  function applyFontScale() {
+    document.documentElement.style.setProperty('--font-scale', fontScale.toFixed(2));
+    localStorage.setItem('manual-font-scale', fontScale.toFixed(2));
+    fontDecBtn.disabled = fontScale <= FONT_MIN + 0.01;
+    fontIncBtn.disabled = fontScale >= FONT_MAX - 0.01;
+  }
+
+  fontDecBtn.addEventListener('click', () => {
+    fontScale = Math.max(FONT_MIN, +(fontScale - FONT_STEP).toFixed(2));
+    applyFontScale();
+  });
+  fontIncBtn.addEventListener('click', () => {
+    fontScale = Math.min(FONT_MAX, +(fontScale + FONT_STEP).toFixed(2));
+    applyFontScale();
+  });
+  applyFontScale();
+
   // 列印 / 匯出 PDF
   document.getElementById('printBtn').addEventListener('click', () => window.print());
 
@@ -202,4 +234,23 @@
     backToTop.hidden = window.scrollY < 320;
   });
   backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+  // 圖片點擊放大檢視 (Lightbox)
+  const lightbox = document.createElement('div');
+  lightbox.className = 'img-lightbox';
+  lightbox.hidden = true;
+  lightbox.innerHTML = '<img alt="放大預覽" />';
+  document.body.appendChild(lightbox);
+  const lbImg = lightbox.querySelector('img');
+
+  root.addEventListener('click', (e) => {
+    if (e.target.matches('.doc-figure img')) {
+      lbImg.src = e.target.src;
+      lightbox.hidden = false;
+    }
+  });
+  lightbox.addEventListener('click', () => {
+    lightbox.hidden = true;
+    lbImg.src = '';
+  });
 })();
