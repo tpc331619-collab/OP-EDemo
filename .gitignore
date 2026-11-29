@@ -1,3 +1,6 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+.firebase/
+firebase-debug.log
+
