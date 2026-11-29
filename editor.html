@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>本機視覺化說明書編輯器</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
     <style>
       body {
@@ -306,6 +309,15 @@
                 </label>
               </div>
             </div>
+          </div>
+          <div class="ed-row" style="margin:0;gap:5px;padding-top:6px;border-top:1px dashed #cbd5e1;">
+            <span style="font-size:0.75rem;color:#64748b;font-weight:700;">插入：</span>
+            <button class="ed-btn-sm" data-insert-blk="paragraph">＋ 段落</button>
+            <button class="ed-btn-sm" data-insert-blk="callout">＋ 提醒框</button>
+            <button class="ed-btn-sm" data-insert-blk="list">＋ 條列</button>
+            <button class="ed-btn-sm" data-insert-blk="heading">＋ 子標題</button>
+            <button class="ed-btn-sm" data-insert-blk="table">＋ 表格</button>
+            <button class="ed-btn-sm" data-insert-blk="image">＋ 圖片/截圖</button>
           </div>
         </div>
         <div id="editorForm"></div>

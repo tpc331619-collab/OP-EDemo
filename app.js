@@ -33,8 +33,8 @@
   // 支援簡易行內標記：**粗體**、==螢光標記==、`程式碼`、[文字](網址)
   function formatInline(text) {
     let s = escapeHtml(text);
-    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/==(.+?)==/g, '<mark>$1</mark>');
+    s = s.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/==([\s\S]+?)==/g, '<mark>$1</mark>');
     s = s.replace(/`(.+?)`/g, '<code>$1</code>');
     s = s.replace(/\[紅\]([\s\S]+?)\[\/紅\]/g, '<span class="tc-red">$1</span>');
     s = s.replace(/\[藍\]([\s\S]+?)\[\/藍\]/g, '<span class="tc-blue">$1</span>');
@@ -52,9 +52,10 @@
     return s;
   }
 
-  function renderList(items, ordered, start) {
+  function renderList(items, ordered, start, redBox) {
     const tag = ordered ? 'ol' : 'ul';
     const startAttr = ordered && Number(start) > 1 ? ` start="${Number(start)}"` : '';
+    const clsAttr = redBox ? ' class="list-redbox"' : '';
     const lis = items
       .map((item) => {
         if (typeof item === 'string') {
@@ -69,7 +70,7 @@
         return `<li>${label}${text}${imgHtml}${children}</li>`;
       })
       .join('');
-    return `<${tag}${startAttr}>${lis}</${tag}>`;
+    return `<${tag}${startAttr}${clsAttr}>${lis}</${tag}>`;
   }
 
   const CALLOUT_ICONS = {
@@ -89,7 +90,7 @@
         return `<h3${idAttr}>${formatInline(block.text)}</h3>`;
       }
       case 'list':
-        return renderList(block.items, Boolean(block.ordered), block.start);
+        return renderList(block.items, Boolean(block.ordered), block.start, Boolean(block.redBox));
       case 'callout': {
         const variant = block.variant || 'info';
         const icon = block.icon !== undefined ? block.icon : (CALLOUT_ICONS[variant] || '');
@@ -109,9 +110,17 @@
         return `<div class="table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
       }
       case 'image': {
-        if (!block.src) return '';
-        const cap = block.caption ? `<figcaption>${formatInline(block.caption)}</figcaption>` : '';
-        return `<figure class="doc-figure"><img src="${escapeHtml(block.src)}" alt="${escapeHtml(block.caption || '說明圖片')}" loading="lazy" />${cap}</figure>`;
+        const fig1 = block.src
+          ? `<figure class="doc-figure"><img src="${escapeHtml(block.src)}" alt="${escapeHtml(block.caption || '說明圖片')}" loading="lazy" />${block.caption ? `<figcaption>${formatInline(block.caption)}</figcaption>` : ''}</figure>`
+          : '';
+        if (block.twoCol || block.src2) {
+          const fig2 = block.src2
+            ? `<figure class="doc-figure"><img src="${escapeHtml(block.src2)}" alt="${escapeHtml(block.caption2 || '說明圖片 2')}" loading="lazy" />${block.caption2 ? `<figcaption>${formatInline(block.caption2)}</figcaption>` : ''}</figure>`
+            : '';
+          if (!fig1 && !fig2) return '';
+          return `<div class="doc-figure-row">${fig1}${fig2}</div>`;
+        }
+        return fig1;
       }
       default:
         return '';
@@ -170,6 +179,7 @@
   function renderCover() {
     const c = data.cover;
     if (!c || !c.enabled) return '';
+    const hasBottom = c.meta || c.copyright;
     return `
       <section class="doc-cover">
         <div class="doc-cover-banner"></div>
@@ -178,10 +188,7 @@
           <h1 class="doc-cover-title">${formatInline(c.title || stripTags(data.title))}</h1>
           ${c.subtitle ? `<div class="doc-cover-sub">${formatInline(c.subtitle)}</div>` : ''}
         </div>
-        <div class="doc-cover-bottom">
-          ${c.meta ? `<div class="doc-cover-meta">${formatInline(c.meta)}</div>` : ''}
-          ${c.copyright ? `<div class="doc-cover-copyright">${formatInline(c.copyright)}</div>` : ''}
-        </div>
+        ${hasBottom ? `<div class="doc-cover-bottom">${c.meta ? `<div class="doc-cover-meta">${formatInline(c.meta)}</div>` : ''}${c.copyright ? `<div class="doc-cover-copyright">${formatInline(c.copyright)}</div>` : ''}</div>` : '<div></div>'}
       </section>
     `;
   }
@@ -259,10 +266,9 @@
     });
   });
 
-  // 深淺色模式
+  // 深淺色模式（預設深色）
   const savedTheme = localStorage.getItem('manual-theme');
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const initTheme = savedTheme || (prefersDark ? 'dark' : 'light');
+  const initTheme = savedTheme || 'dark';
   document.documentElement.setAttribute('data-theme', initTheme);
 
   document.getElementById('themeToggle').addEventListener('click', () => {

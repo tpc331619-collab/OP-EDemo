@@ -67,8 +67,8 @@
 
   function formatInline(text) {
     let s = escapeHtml(text);
-    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/==(.+?)==/g, '<mark>$1</mark>');
+    s = s.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/==([\s\S]+?)==/g, '<mark>$1</mark>');
     s = s.replace(/`(.+?)`/g, '<code>$1</code>');
     s = s.replace(/\[紅\]([\s\S]+?)\[\/紅\]/g, '<span class="tc-red">$1</span>');
     s = s.replace(/\[藍\]([\s\S]+?)\[\/藍\]/g, '<span class="tc-blue">$1</span>');
@@ -88,9 +88,10 @@
 
   const CALLOUT_ICONS = { info: 'ℹ️', tip: '✅', warning: '⚠️', danger: '🚨', example: '📌' };
 
-  function renderPreviewList(items, ordered, start) {
+  function renderPreviewList(items, ordered, start, redBox) {
     const tag = ordered ? 'ol' : 'ul';
     const startAttr = ordered && Number(start) > 1 ? ` start="${Number(start)}"` : '';
+    const clsAttr = redBox ? ' class="list-redbox"' : '';
     const lis = (items || [])
       .map((item) => {
         if (typeof item === 'string') return `<li>${formatInline(item)}</li>`;
@@ -103,7 +104,7 @@
         return `<li>${label}${text}${imgHtml}${children}</li>`;
       })
       .join('');
-    return `<${tag}${startAttr}>${lis}</${tag}>`;
+    return `<${tag}${startAttr}${clsAttr}>${lis}</${tag}>`;
   }
 
   function renderPreviewBlock(b, sIdx, bIdx) {
@@ -116,7 +117,7 @@
         html = `<h3>${formatInline(b.text)}</h3>`;
         break;
       case 'list':
-        html = renderPreviewList(b.items, b.ordered, b.start);
+        html = renderPreviewList(b.items, b.ordered, b.start, b.redBox);
         break;
       case 'callout': {
         const v = b.variant || 'info';
@@ -135,11 +136,16 @@
         break;
       }
       case 'image': {
-        if (!b.src) {
-          html = `<p style="color:#94a3b8;">（尚未設定圖片）</p>`;
+        const fig1 = b.src
+          ? `<figure class="doc-figure"><img src="${escapeHtml(b.src)}" alt="${escapeAttr(b.caption || '說明圖片')}" />${b.caption ? `<figcaption>${formatInline(b.caption)}</figcaption>` : ''}</figure>`
+          : `<p style="color:#94a3b8;">（尚未設定圖片 1）</p>`;
+        if (b.twoCol || b.src2) {
+          const fig2 = b.src2
+            ? `<figure class="doc-figure"><img src="${escapeHtml(b.src2)}" alt="${escapeAttr(b.caption2 || '說明圖片 2')}" />${b.caption2 ? `<figcaption>${formatInline(b.caption2)}</figcaption>` : ''}</figure>`
+            : `<p style="color:#94a3b8;">（尚未設定圖片 2）</p>`;
+          html = `<div class="doc-figure-row">${fig1}${fig2}</div>`;
         } else {
-          const cap = b.caption ? `<figcaption>${formatInline(b.caption)}</figcaption>` : '';
-          html = `<figure class="doc-figure"><img src="${escapeHtml(b.src)}" alt="${escapeAttr(b.caption || '說明圖片')}" />${cap}</figure>`;
+          html = b.src ? fig1 : `<p style="color:#94a3b8;">（尚未設定圖片）</p>`;
         }
         break;
       }
@@ -152,6 +158,7 @@
   function renderPreviewCover() {
     const c = state.cover;
     if (!c || !c.enabled) return '';
+    const hasBottom = c.meta || c.copyright;
     return `
       <section class="doc-cover">
         <div class="doc-cover-banner"></div>
@@ -160,10 +167,7 @@
           <h1 class="doc-cover-title">${formatInline(c.title || state.title)}</h1>
           ${c.subtitle ? `<div class="doc-cover-sub">${formatInline(c.subtitle)}</div>` : ''}
         </div>
-        <div class="doc-cover-bottom">
-          ${c.meta ? `<div class="doc-cover-meta">${formatInline(c.meta)}</div>` : ''}
-          ${c.copyright ? `<div class="doc-cover-copyright">${formatInline(c.copyright)}</div>` : ''}
-        </div>
+        ${hasBottom ? `<div class="doc-cover-bottom">${c.meta ? `<div class="doc-cover-meta">${formatInline(c.meta)}</div>` : ''}${c.copyright ? `<div class="doc-cover-copyright">${formatInline(c.copyright)}</div>` : ''}</div>` : '<div></div>'}
       </section>
     `;
   }
@@ -293,7 +297,7 @@
                   return `
                     <div class="ed-list-item" style="grid-template-columns:130px 1fr auto auto;">
                       <input class="ed-input" placeholder="項目標題(選填)" value="${escapeAttr(lbl)}" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" data-lfield="label" />
-                      <input class="ed-input" placeholder="項目內容" value="${escapeAttr(txt)}" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" data-lfield="text" />
+                      <textarea class="ed-textarea" style="min-height:46px;" placeholder="項目內容" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" data-lfield="text">${escapeHtml(txt)}</textarea>
                       <button type="button" class="ed-btn-sm" data-action="toggle-item-img" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" title="在此項目下方插入圖片">${imgSrc ? '🖼️✓' : '🖼️'}</button>
                       <button type="button" class="ed-btn-sm ed-btn-danger" data-action="del-item" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}">✕</button>
                       ${imgBox}
@@ -306,6 +310,10 @@
                   <label style="font-size:0.82rem;display:flex;align-items:center;gap:4px;">
                     <input type="checkbox" ${blk.ordered ? 'checked' : ''} data-sec="${sIdx}" data-blk="${bIdx}" data-field="ordered" />
                     顯示編號 (1. 2. 3.)
+                  </label>
+                  <label style="font-size:0.82rem;display:flex;align-items:center;gap:4px;color:#dc2626;font-weight:600;">
+                    <input type="checkbox" ${blk.redBox ? 'checked' : ''} data-sec="${sIdx}" data-blk="${bIdx}" data-field="redBox" />
+                    紅框外框
                   </label>
                   ${blk.ordered ? `<label style="font-size:0.82rem;display:flex;align-items:center;gap:4px;">起始編號<input type="number" min="1" class="ed-input" style="width:62px;padding:3px 6px;" value="${Number(blk.start) || 1}" data-sec="${sIdx}" data-blk="${bIdx}" data-field="start" /></label>` : ''}
                   <button class="ed-btn-sm" data-action="add-item" data-sec="${sIdx}" data-blk="${bIdx}">＋ 新增條列</button>
@@ -322,16 +330,39 @@
                 <textarea class="ed-textarea" data-sec="${sIdx}" data-blk="${bIdx}" data-field="tableText">${escapeHtml(textVal)}</textarea>
               `;
             } else if (blk.type === 'image') {
+              const show2 = Boolean(blk.twoCol || blk.src2);
+              const box2 = show2
+                ? `
+                  <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #cbd5e1;">
+                    <div class="ed-paste-zone" tabindex="0" data-sec="${sIdx}" data-blk="${bIdx}" data-slot="2" style="border:2px dashed #94a3b8;border-radius:8px;padding:12px;text-align:center;background:#f8fafc;cursor:pointer;margin-bottom:8px;">
+                      <div style="font-size:0.85rem;color:#475569;margin-bottom:6px;"><strong>右側圖片 2：</strong>點這裡按 <strong>Ctrl + V</strong> 貼上截圖，或：</div>
+                      <label class="ed-btn-sm" style="display:inline-block;">
+                        📁 上傳圖片 2
+                        <input type="file" accept="image/*" hidden data-img-upload="1" data-sec="${sIdx}" data-blk="${bIdx}" data-slot="2" />
+                      </label>
+                    </div>
+                    <input class="ed-input" style="margin-bottom:6px;" placeholder="圖片 2 說明 / 圖說（選填）" value="${escapeAttr(blk.caption2 || '')}" data-sec="${sIdx}" data-blk="${bIdx}" data-field="caption2" />
+                    <input class="ed-input" placeholder="或手動貼圖片 2 網址 / 路徑" value="${escapeAttr(blk.src2 || '')}" data-sec="${sIdx}" data-blk="${bIdx}" data-field="src2" />
+                  </div>
+                `
+                : '';
               inner = `
-                <div class="ed-paste-zone" tabindex="0" data-sec="${sIdx}" data-blk="${bIdx}" style="border:2px dashed #94a3b8;border-radius:8px;padding:12px;text-align:center;background:#f8fafc;cursor:pointer;margin-bottom:8px;">
+                <div class="ed-row">
+                  <label style="font-size:0.82rem;font-weight:600;display:flex;align-items:center;gap:5px;cursor:pointer;">
+                    <input type="checkbox" ${show2 ? 'checked' : ''} data-sec="${sIdx}" data-blk="${bIdx}" data-field="twoCol" />
+                    並排 2 張圖片
+                  </label>
+                </div>
+                <div class="ed-paste-zone" tabindex="0" data-sec="${sIdx}" data-blk="${bIdx}" data-slot="1" style="border:2px dashed #94a3b8;border-radius:8px;padding:12px;text-align:center;background:#f8fafc;cursor:pointer;margin-bottom:8px;">
                   <div style="font-size:0.85rem;color:#475569;margin-bottom:6px;">點這裡按 <strong>Ctrl + V</strong> 直接貼上截圖，或選擇圖片檔：</div>
                   <label class="ed-btn-sm" style="display:inline-block;">
                     📁 上傳圖片
-                    <input type="file" accept="image/*" hidden data-img-upload="1" data-sec="${sIdx}" data-blk="${bIdx}" />
+                    <input type="file" accept="image/*" hidden data-img-upload="1" data-sec="${sIdx}" data-blk="${bIdx}" data-slot="1" />
                   </label>
                 </div>
                 <input class="ed-input" style="margin-bottom:6px;" placeholder="圖片說明 / 圖說（選填）" value="${escapeAttr(blk.caption || '')}" data-sec="${sIdx}" data-blk="${bIdx}" data-field="caption" />
                 <input class="ed-input" placeholder="或手動貼圖片網址 / 相對路徑（如 images/step1.png）" value="${escapeAttr(blk.src || '')}" data-sec="${sIdx}" data-blk="${bIdx}" data-field="src" />
+                ${box2}
               `;
             }
 
@@ -492,6 +523,13 @@
       pushHistory();
       state.cover = state.cover || {};
       state.cover.enabled = t.checked;
+      if (t.checked && !state.cover.eyebrow && !state.cover.subtitle && !state.cover.meta) {
+        const now = new Date();
+        const ym = `${now.getFullYear()} 年 ${now.getMonth() + 1} 月`;
+        state.cover.eyebrow = '系統操作與功能說明手冊';
+        state.cover.subtitle = 'Operation Guide & Reference';
+        state.cover.meta = `${ym} | Version 1.0`;
+      }
       renderEditor();
       return;
     }
@@ -524,6 +562,15 @@
       const f = t.dataset.field;
       if (f === 'ordered') {
         blk.ordered = t.checked;
+        renderEditor();
+        return;
+      } else if (f === 'redBox') {
+        blk.redBox = t.checked;
+      } else if (f === 'twoCol') {
+        blk.twoCol = t.checked;
+        if (!t.checked) delete blk.src2;
+        renderEditor();
+        return;
       } else if (f === 'tableText') {
         const lines = t.value.split('\n').map((l) => l.split('|').map((c) => c.trim()));
         blk.headers = lines[0] || [];
@@ -594,16 +641,7 @@
       state.sections.splice(sIdx, 1);
     } else if (act === 'add-blk') {
       pushHistory();
-      const type = btn.dataset.type;
-      const templates = {
-        paragraph: { type: 'paragraph', text: '請輸入段落文字' },
-        heading: { type: 'heading', id: `sub-${Date.now()}`, text: '子標題' },
-        callout: { type: 'callout', variant: 'warning', title: '注意事項', body: '請輸入提醒內容' },
-        list: { type: 'list', ordered: true, items: [{ label: '項目一', text: '說明文字' }] },
-        table: { type: 'table', headers: ['欄位一', '欄位二'], rows: [['內容 A', '內容 B']] },
-        image: { type: 'image', src: '', caption: '' },
-      };
-      state.sections[sIdx].blocks.push(templates[type]);
+      state.sections[sIdx].blocks.push(createBlockTemplate(btn.dataset.type));
     } else if (act === 'blk-up') {
       pushHistory();
       moveItem(state.sections[sIdx].blocks, bIdx, -1);
@@ -661,7 +699,7 @@
     });
   }
 
-  async function applyImageFile(sIdx, bIdx, file, iIdx) {
+  async function applyImageFile(sIdx, bIdx, file, iIdx, slot) {
     if (!file || !file.type.startsWith('image/')) return;
     pushHistory();
     const url = await fileToCompressedDataUrl(file);
@@ -669,6 +707,9 @@
       const items = state.sections[sIdx].blocks[bIdx].items;
       if (typeof items[iIdx] === 'string') items[iIdx] = { label: '', text: items[iIdx] };
       items[iIdx].image = url;
+    } else if (slot === 2) {
+      state.sections[sIdx].blocks[bIdx].twoCol = true;
+      state.sections[sIdx].blocks[bIdx].src2 = url;
     } else {
       state.sections[sIdx].blocks[bIdx].src = url;
     }
@@ -755,7 +796,8 @@
     const t = e.target;
     if (t.dataset.imgUpload && t.files?.[0]) {
       const iIdx = t.dataset.item !== undefined ? Number(t.dataset.item) : undefined;
-      applyImageFile(Number(t.dataset.sec), Number(t.dataset.blk), t.files[0], iIdx);
+      const slot = t.dataset.slot ? Number(t.dataset.slot) : 1;
+      applyImageFile(Number(t.dataset.sec), Number(t.dataset.blk), t.files[0], iIdx, slot);
     }
   });
 
@@ -767,7 +809,8 @@
     if (imgItem) {
       e.preventDefault();
       const iIdx = zone.dataset.item !== undefined ? Number(zone.dataset.item) : undefined;
-      applyImageFile(Number(zone.dataset.sec), Number(zone.dataset.blk), imgItem.getAsFile(), iIdx);
+      const slot = zone.dataset.slot ? Number(zone.dataset.slot) : 1;
+      applyImageFile(Number(zone.dataset.sec), Number(zone.dataset.blk), imgItem.getAsFile(), iIdx, slot);
     }
   });
 
@@ -806,11 +849,33 @@
     }
   });
 
+  function createBlockTemplate(type) {
+    const templates = {
+      paragraph: { type: 'paragraph', text: '請輸入段落文字' },
+      heading: { type: 'heading', id: `sub-${Date.now()}`, text: '子標題' },
+      callout: { type: 'callout', variant: 'warning', title: '注意事項', body: '請輸入提醒內容' },
+      list: { type: 'list', ordered: true, items: [{ label: '項目一', text: '說明文字' }] },
+      table: { type: 'table', headers: ['欄位一', '欄位二'], rows: [['內容 A', '內容 B']] },
+      image: { type: 'image', src: '', caption: '' },
+    };
+    return templates[type];
+  }
+
+  let activeTarget = { sIdx: null, bIdx: null };
   let lastSel = { el: null, start: 0, end: 0 };
   function saveSelection() {
     const el = document.activeElement;
-    if (el && formEl.contains(el) && 'selectionStart' in el) {
-      lastSel = { el, start: el.selectionStart, end: el.selectionEnd };
+    if (el && formEl.contains(el)) {
+      const blkEl = el.closest('[data-drag-blk]');
+      const secEl = el.closest('[data-drag-sec]');
+      if (blkEl) {
+        activeTarget = { sIdx: Number(blkEl.dataset.sec), bIdx: Number(blkEl.dataset.blk) };
+      } else if (secEl) {
+        activeTarget = { sIdx: Number(secEl.dataset.sec), bIdx: null };
+      }
+      if ('selectionStart' in el) {
+        lastSel = { el, start: el.selectionStart, end: el.selectionEnd };
+      }
     }
   }
   ['mouseup', 'keyup', 'select', 'focusin'].forEach((evt) => formEl.addEventListener(evt, saveSelection));
@@ -855,6 +920,38 @@
     if (e.target.closest('button')) e.preventDefault();
   });
   fmtToolbar.addEventListener('click', (e) => {
+    const insBtn = e.target.closest('[data-insert-blk]');
+    if (insBtn) {
+      closePalettes();
+      let sIdx = activeTarget.sIdx;
+      if (sIdx === null || !state.sections[sIdx] || state.sections[sIdx].isPart) {
+        sIdx = state.sections.findIndex((s, i) => !s.isPart && !collapsed.sections[getSecKey(s, i)]);
+      }
+      if (sIdx < 0) {
+        alert('請先展開或點選要插入的章節！');
+        return;
+      }
+      const sec = state.sections[sIdx];
+      const key = getSecKey(sec, sIdx);
+      collapsed.sections[key] = false;
+      const insertAt =
+        activeTarget.sIdx === sIdx && activeTarget.bIdx !== null
+          ? activeTarget.bIdx + 1
+          : sec.blocks.length;
+      pushHistory();
+      sec.blocks.splice(insertAt, 0, createBlockTemplate(insBtn.dataset.insertBlk));
+      activeTarget = { sIdx, bIdx: insertAt };
+      renderEditor();
+      const newBlk = formEl.querySelector(`.ed-block[data-sec="${sIdx}"][data-blk="${insertAt}"]`);
+      if (newBlk) {
+        newBlk.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        newBlk.classList.add('ed-flash');
+        setTimeout(() => newBlk.classList.remove('ed-flash'), 1200);
+        const inp = newBlk.querySelector('textarea, input');
+        if (inp) inp.focus();
+      }
+      return;
+    }
     const btn = e.target.closest('[data-wrap]');
     if (btn) {
       closePalettes();
