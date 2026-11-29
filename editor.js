@@ -289,6 +289,7 @@
                   <div class="ed-row" style="margin:0;">
                     <button class="ed-btn-sm" data-action="blk-up" data-sec="${sIdx}" data-blk="${bIdx}">↑</button>
                     <button class="ed-btn-sm" data-action="blk-down" data-sec="${sIdx}" data-blk="${bIdx}">↓</button>
+                    <button class="ed-btn-sm" data-action="blk-dup" data-sec="${sIdx}" data-blk="${bIdx}">複製</button>
                     <button class="ed-btn-sm ed-btn-danger" data-action="blk-del" data-sec="${sIdx}" data-blk="${bIdx}">刪除</button>
                   </div>
                 </div>
@@ -305,7 +306,7 @@
           const partBody = isCol
             ? ''
             : `
-              <label class="ed-label">篇名（大主題標題）</label>
+              <label class="ed-label">主題標題</label>
               <input class="ed-input" data-sec="${sIdx}" data-sfield="title" value="${escapeAttr(sec.title)}" />
               <label class="ed-label">前言說明（選填）</label>
               <textarea class="ed-textarea" data-sec="${sIdx}" data-sfield="intro">${escapeHtml(sec.intro || '')}</textarea>
@@ -313,10 +314,11 @@
           return `
             <div class="ed-card" draggable="true" data-drag-sec="1" data-sec="${sIdx}" style="border-color:#93c5fd;background:#eff6ff;">
               <div class="ed-row" style="justify-content:space-between;${isCol ? 'margin-bottom:0;' : ''}">
-                <strong data-action="toggle-sec" data-key="${escapeAttr(secKey)}" style="cursor:pointer;user-select:none;color:#1e40af;"><span class="ed-drag-handle" title="按住拖移調整順序">⋮⋮</span>${arrow} 篇名（大主題）${isCol && sec.title ? `：${escapeHtml(sec.title)}` : ''}</strong>
+                <strong data-action="toggle-sec" data-key="${escapeAttr(secKey)}" style="cursor:pointer;user-select:none;color:#1e40af;"><span class="ed-drag-handle" title="按住拖移調整順序">⋮⋮</span>${arrow} 主題${isCol && sec.title ? `：${escapeHtml(sec.title)}` : ''}</strong>
                 <div class="ed-row" style="margin:0;">
                   <button class="ed-btn-sm" data-action="sec-up" data-sec="${sIdx}">↑ 上移</button>
                   <button class="ed-btn-sm" data-action="sec-down" data-sec="${sIdx}">↓ 下移</button>
+                  <button class="ed-btn-sm" data-action="sec-dup" data-sec="${sIdx}">複製</button>
                   <button class="ed-btn-sm ed-btn-danger" data-action="sec-del" data-sec="${sIdx}">刪除</button>
                 </div>
               </div>
@@ -346,6 +348,7 @@
               <div class="ed-row" style="margin:0;">
                 <button class="ed-btn-sm" data-action="sec-up" data-sec="${sIdx}">↑ 上移</button>
                 <button class="ed-btn-sm" data-action="sec-down" data-sec="${sIdx}">↓ 下移</button>
+                <button class="ed-btn-sm" data-action="sec-dup" data-sec="${sIdx}">複製</button>
                 <button class="ed-btn-sm ed-btn-danger" data-action="sec-del" data-sec="${sIdx}">刪除章節</button>
               </div>
             </div>
@@ -359,16 +362,16 @@
     const metaBody = collapsed.meta
       ? ''
       : `
-        <label class="ed-label">主標題</label>
+        <label class="ed-label">標題</label>
         <input class="ed-input" data-root="title" value="${escapeAttr(state.title)}" />
-        <label class="ed-label">上方小標題 / 品牌名稱</label>
+        <label class="ed-label">外框標題</label>
         <div class="ed-row">
           <input class="ed-input" style="flex:1;" placeholder="側欄名稱" data-root="brand" value="${escapeAttr(state.brand || '')}" />
           <input class="ed-input" style="flex:1;" placeholder="頂部短標題" data-root="shortTitle" value="${escapeAttr(state.shortTitle || '')}" />
         </div>
         <label class="ed-label">標籤（多個請用逗號分隔）</label>
         <input class="ed-input" data-root="meta" value="${escapeAttr((state.meta || []).join('、'))}" />
-        <label class="ed-label">前言說明</label>
+        <label class="ed-label">前言</label>
         <textarea class="ed-textarea" data-root="intro">${escapeHtml(state.intro || '')}</textarea>
         <label class="ed-label">頁尾備註</label>
         <input class="ed-input" data-root="footer" value="${escapeAttr(state.footer || '')}" />
@@ -388,7 +391,7 @@
       ${sectionsHtml}
       <div class="ed-row" style="margin:0;">
         <button class="ed-btn ed-btn-primary" style="flex:1;" data-action="add-sec">＋ 新增章節</button>
-        <button class="ed-btn" style="flex:1;background:#0f172a;color:#fff;" data-action="add-part">＋ 新增篇名</button>
+        <button class="ed-btn" style="flex:1;background:#0f172a;color:#fff;" data-action="add-part">＋ 新增主題</button>
       </div>
     `;
     renderPreview();
@@ -473,13 +476,18 @@
       state.sections.push({ id: `sec-${Date.now()}`, title: '新章節標題', blocks: [{ type: 'paragraph', text: '請輸入內容...' }] });
     } else if (act === 'add-part') {
       pushHistory();
-      state.sections.push({ id: `part-${Date.now()}`, isPart: true, title: '新篇名標題', intro: '' });
+      state.sections.push({ id: `part-${Date.now()}`, isPart: true, title: '新主題標題', intro: '' });
     } else if (act === 'sec-up') {
       pushHistory();
       moveItem(state.sections, sIdx, -1);
     } else if (act === 'sec-down') {
       pushHistory();
       moveItem(state.sections, sIdx, 1);
+    } else if (act === 'sec-dup') {
+      pushHistory();
+      const copy = JSON.parse(JSON.stringify(state.sections[sIdx]));
+      copy.id = `${copy.isPart ? 'part' : 'sec'}-${Date.now()}`;
+      state.sections.splice(sIdx + 1, 0, copy);
     } else if (act === 'sec-del') {
       pushHistory();
       state.sections.splice(sIdx, 1);
@@ -501,6 +509,11 @@
     } else if (act === 'blk-down') {
       pushHistory();
       moveItem(state.sections[sIdx].blocks, bIdx, 1);
+    } else if (act === 'blk-dup') {
+      pushHistory();
+      const copy = JSON.parse(JSON.stringify(state.sections[sIdx].blocks[bIdx]));
+      if (copy.id) copy.id = `sub-${Date.now()}`;
+      state.sections[sIdx].blocks.splice(bIdx + 1, 0, copy);
     } else if (act === 'blk-del') {
       pushHistory();
       state.sections[sIdx].blocks.splice(bIdx, 1);
@@ -788,7 +801,7 @@
     exportBtn.disabled = true;
     exportBtn.textContent = '⏳ 佈署中...';
     try {
-      const res = await fetch('/api/deploy', {
+      const res = await fetch('http://127.0.0.1:4321/api/deploy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileName: currentFileName, content: output }),
