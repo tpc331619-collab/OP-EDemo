@@ -1,6 +1,6 @@
 (function () {
   const STORAGE_KEY = 'op-edemo-editor-draft';
-  const originalData = JSON.parse(JSON.stringify(window.MANUAL_DATA || {
+  let originalData = JSON.parse(JSON.stringify(window.MANUAL_DATA || {
     brand: '操作手冊',
     shortTitle: '產品操作說明書',
     title: '產品操作說明書',
@@ -88,8 +88,9 @@
 
   const CALLOUT_ICONS = { info: 'ℹ️', tip: '✅', warning: '⚠️', danger: '🚨', example: '📌' };
 
-  function renderPreviewList(items, ordered) {
+  function renderPreviewList(items, ordered, start) {
     const tag = ordered ? 'ol' : 'ul';
+    const startAttr = ordered && Number(start) > 1 ? ` start="${Number(start)}"` : '';
     const lis = (items || [])
       .map((item) => {
         if (typeof item === 'string') return `<li>${formatInline(item)}</li>`;
@@ -102,17 +103,21 @@
         return `<li>${label}${text}${imgHtml}${children}</li>`;
       })
       .join('');
-    return `<${tag}>${lis}</${tag}>`;
+    return `<${tag}${startAttr}>${lis}</${tag}>`;
   }
 
-  function renderPreviewBlock(b) {
+  function renderPreviewBlock(b, sIdx, bIdx) {
+    let html = '';
     switch (b.type) {
       case 'paragraph':
-        return `<p>${formatInline(b.text)}</p>`;
+        html = `<p>${formatInline(b.text)}</p>`;
+        break;
       case 'heading':
-        return `<h3>${formatInline(b.text)}</h3>`;
+        html = `<h3>${formatInline(b.text)}</h3>`;
+        break;
       case 'list':
-        return renderPreviewList(b.items, b.ordered);
+        html = renderPreviewList(b.items, b.ordered, b.start);
+        break;
       case 'callout': {
         const v = b.variant || 'info';
         const icon = b.icon !== undefined && b.icon !== '' ? b.icon : (CALLOUT_ICONS[v] || '');
@@ -120,21 +125,67 @@
         const body = Array.isArray(b.body)
           ? b.body.map((p) => `<p>${formatInline(p)}</p>`).join('')
           : `<p>${formatInline(b.body || '')}</p>`;
-        return `<div class="callout callout-${escapeHtml(v)}">${title}${body}</div>`;
+        html = `<div class="callout callout-${escapeHtml(v)}">${title}${body}</div>`;
+        break;
       }
       case 'table': {
         const ths = (b.headers || []).map((h) => `<th>${formatInline(h)}</th>`).join('');
         const trs = (b.rows || []).map((r) => `<tr>${r.map((c) => `<td>${formatInline(c)}</td>`).join('')}</tr>`).join('');
-        return `<div class="table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+        html = `<div class="table-wrap"><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+        break;
       }
       case 'image': {
-        if (!b.src) return `<p style="color:#94a3b8;">（尚未設定圖片）</p>`;
-        const cap = b.caption ? `<figcaption>${formatInline(b.caption)}</figcaption>` : '';
-        return `<figure class="doc-figure"><img src="${escapeHtml(b.src)}" alt="${escapeAttr(b.caption || '說明圖片')}" />${cap}</figure>`;
+        if (!b.src) {
+          html = `<p style="color:#94a3b8;">（尚未設定圖片）</p>`;
+        } else {
+          const cap = b.caption ? `<figcaption>${formatInline(b.caption)}</figcaption>` : '';
+          html = `<figure class="doc-figure"><img src="${escapeHtml(b.src)}" alt="${escapeAttr(b.caption || '說明圖片')}" />${cap}</figure>`;
+        }
+        break;
       }
       default:
         return '';
     }
+    return `<div class="pv-jump" data-pv-sec="${sIdx}" data-pv-blk="${bIdx}" title="點擊跳至左邊編輯">${html}</div>`;
+  }
+
+  function renderPreviewCover() {
+    const c = state.cover;
+    if (!c || !c.enabled) return '';
+    return `
+      <section class="doc-cover">
+        <div class="doc-cover-banner"></div>
+        <div class="doc-cover-body">
+          ${c.eyebrow ? `<div class="doc-cover-eyebrow">${formatInline(c.eyebrow)}</div>` : ''}
+          <h1 class="doc-cover-title">${formatInline(c.title || state.title)}</h1>
+          ${c.subtitle ? `<div class="doc-cover-sub">${formatInline(c.subtitle)}</div>` : ''}
+        </div>
+        <div class="doc-cover-bottom">
+          ${c.meta ? `<div class="doc-cover-meta">${formatInline(c.meta)}</div>` : ''}
+          ${c.copyright ? `<div class="doc-cover-copyright">${formatInline(c.copyright)}</div>` : ''}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderPreviewTocPage() {
+    if (!state.showTocPage) return '';
+    const items = [];
+    (state.sections || []).forEach((sec) => {
+      const cls = sec.isPart ? ' class="doc-toc-part"' : '';
+      items.push(`<li${cls}><span>${formatInline(sec.title)}</span></li>`);
+      (sec.blocks || []).forEach((b) => {
+        if (b.type === 'heading') {
+          items.push(`<li class="doc-toc-sub"><span>${formatInline(b.text)}</span></li>`);
+        }
+      });
+    });
+    return `
+      <section class="doc-toc-page">
+        <h2>目錄</h2>
+        <ul class="doc-toc-list">${items.join('')}</ul>
+      </section>
+    `;
   }
 
   function renderPreview() {
@@ -151,12 +202,14 @@
           const partBody = isCol || !s.intro ? '' : `<p class="doc-intro">${formatInline(s.intro)}</p>`;
           return `<section class="doc-section doc-part${secDim}" data-pv-key="${escapeAttr(key)}"><h1 data-pv-toggle="${escapeAttr(key)}" style="cursor:pointer;" title="點擊收折/展開">${arrow} ${formatInline(s.title)}</h1>${partBody}</section>`;
         }
-        const bodyHtml = isCol ? '' : (s.blocks || []).map(renderPreviewBlock).join('');
+        const bodyHtml = isCol ? '' : (s.blocks || []).map((b, bIdx) => renderPreviewBlock(b, idx, bIdx)).join('');
         return `<section class="doc-section${secDim}" data-pv-key="${escapeAttr(key)}"><h2 data-pv-toggle="${escapeAttr(key)}" style="cursor:pointer;" title="點擊收折/展開">${arrow} ${formatInline(s.title)}</h2>${bodyHtml}</section>`;
       })
       .join('');
     const metaArrow = collapsed.meta ? '▸' : '▾';
     previewRoot.innerHTML = `
+      ${renderPreviewCover()}
+      ${renderPreviewTocPage()}
       <header class="doc-header${metaDim}" data-pv-key="meta">
         <h1 class="doc-title" data-pv-toggle="meta" style="cursor:pointer;" title="點擊收折/展開">${metaArrow} ${formatInline(state.title)}</h1>
         <div${metaHidden}>
@@ -254,6 +307,7 @@
                     <input type="checkbox" ${blk.ordered ? 'checked' : ''} data-sec="${sIdx}" data-blk="${bIdx}" data-field="ordered" />
                     顯示編號 (1. 2. 3.)
                   </label>
+                  ${blk.ordered ? `<label style="font-size:0.82rem;display:flex;align-items:center;gap:4px;">起始編號<input type="number" min="1" class="ed-input" style="width:62px;padding:3px 6px;" value="${Number(blk.start) || 1}" data-sec="${sIdx}" data-blk="${bIdx}" data-field="start" /></label>` : ''}
                   <button class="ed-btn-sm" data-action="add-item" data-sec="${sIdx}" data-blk="${bIdx}">＋ 新增條列</button>
                 </div>
                 ${itemsHtml}
@@ -358,10 +412,38 @@
       })
       .join('');
 
+    const cov = state.cover || {};
+    const coverFields = cov.enabled
+      ? `
+        <div style="margin-top:8px;padding:10px;border:1px dashed #93c5fd;border-radius:8px;background:#ffffff;">
+          <label class="ed-label" style="margin-top:0;">封面眉標（右上小字）</label>
+          <input class="ed-input" data-cover="eyebrow" placeholder="例如：115 年操作手冊" value="${escapeAttr(cov.eyebrow || '')}" />
+          <label class="ed-label">封面大標題（留空則同上方標題）</label>
+          <input class="ed-input" data-cover="title" value="${escapeAttr(cov.title || '')}" />
+          <label class="ed-label">封面副標題 / 簡介（可按 Enter 換行）</label>
+          <textarea class="ed-textarea" data-cover="subtitle" placeholder="例如：系統操作手冊 & 技術白皮書">${escapeHtml(cov.subtitle || '')}</textarea>
+          <label class="ed-label">封面右下署名（單位 / 作者 / 版本日期）</label>
+          <textarea class="ed-textarea" style="min-height:54px;" data-cover="meta" placeholder="台灣電力公司&#10;2026 年 11 月 | Version 1.0">${escapeHtml(cov.meta || '')}</textarea>
+          <label class="ed-label">封面最底版權列（置中）</label>
+          <input class="ed-input" data-cover="copyright" placeholder="© 2026 版權所有" value="${escapeAttr(cov.copyright || '')}" />
+        </div>
+      `
+      : '';
     const metaArrow = collapsed.meta ? '▸' : '▾';
     const metaBody = collapsed.meta
       ? ''
       : `
+        <div class="ed-row" style="margin:6px 0 8px;">
+          <label style="font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" data-cover-toggle="1" ${cov.enabled ? 'checked' : ''} />
+            啟用獨立封面頁
+          </label>
+          <label style="font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" data-toc-toggle="1" ${state.showTocPage ? 'checked' : ''} />
+            啟用內文目錄頁
+          </label>
+        </div>
+        ${coverFields}
         <label class="ed-label">標題</label>
         <input class="ed-input" data-root="title" value="${escapeAttr(state.title)}" />
         <label class="ed-label">外框標題</label>
@@ -405,6 +487,25 @@
     } else if (now - lastInputSnap > 900) {
       pushHistory();
       lastInputSnap = now;
+    }
+    if (t.dataset.coverToggle) {
+      pushHistory();
+      state.cover = state.cover || {};
+      state.cover.enabled = t.checked;
+      renderEditor();
+      return;
+    }
+    if (t.dataset.tocToggle) {
+      pushHistory();
+      state.showTocPage = t.checked;
+      renderEditor();
+      return;
+    }
+    if (t.dataset.cover) {
+      state.cover = state.cover || { enabled: true };
+      state.cover[t.dataset.cover] = t.value;
+      renderPreview();
+      return;
     }
     if (t.dataset.root) {
       const k = t.dataset.root;
@@ -672,14 +773,37 @@
 
   previewRoot.addEventListener('click', (e) => {
     const t = e.target.closest('[data-pv-toggle]');
-    if (!t) return;
-    const key = t.dataset.pvToggle;
-    if (key === 'meta') {
-      collapsed.meta = !collapsed.meta;
-    } else {
-      collapsed.sections[key] = !collapsed.sections[key];
+    if (t) {
+      const key = t.dataset.pvToggle;
+      if (key === 'meta') {
+        collapsed.meta = !collapsed.meta;
+      } else {
+        collapsed.sections[key] = !collapsed.sections[key];
+      }
+      renderEditor();
+      return;
     }
-    renderEditor();
+
+    const blkJump = e.target.closest('[data-pv-blk]');
+    if (blkJump) {
+      const sIdx = Number(blkJump.dataset.pvSec);
+      const bIdx = Number(blkJump.dataset.pvBlk);
+      const sec = state.sections[sIdx];
+      if (!sec) return;
+      const key = getSecKey(sec, sIdx);
+      if (collapsed.sections[key]) {
+        collapsed.sections[key] = false;
+        renderEditor();
+      }
+      const targetBlk = formEl.querySelector(`.ed-block[data-sec="${sIdx}"][data-blk="${bIdx}"]`);
+      if (targetBlk) {
+        targetBlk.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetBlk.classList.add('ed-flash');
+        setTimeout(() => targetBlk.classList.remove('ed-flash'), 1200);
+        const input = targetBlk.querySelector('textarea, input[data-field="title"], input[data-lfield="text"], input');
+        if (input) input.focus();
+      }
+    }
   });
 
   let lastSel = { el: null, start: 0, end: 0 };
@@ -808,6 +932,7 @@
       });
       const data = await res.json();
       if (data.ok) {
+        originalData = JSON.parse(JSON.stringify(state));
         statusEl.textContent = '✅ 已佈署上線';
         alert('已儲存並一鍵佈署完成！\n網址：https://op-edemo.web.app');
       } else {

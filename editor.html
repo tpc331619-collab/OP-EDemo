@@ -238,11 +238,24 @@
       .ed-card.drop-after {
         box-shadow: 0 3px 0 0 #2563eb;
       }
+      .pv-jump {
+        cursor: pointer;
+        border-radius: 6px;
+        transition: outline 0.12s ease;
+      }
+      .pv-jump:hover {
+        outline: 2px dashed #93c5fd;
+        outline-offset: 4px;
+      }
+      .ed-flash {
+        outline: 2px solid #2563eb !important;
+        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.2) !important;
+      }
     </style>
   </head>
   <body>
     <div class="ed-bar">
-      <div class="ed-bar-title" style="margin-right:0;">📝 本機視覺化說明書編輯器</div>
+      <div class="ed-bar-title" style="margin-right:0;">線上編輯</div>
       <button id="undoBtn" class="ed-btn" style="margin-right:auto;" disabled title="復原上一步 (Ctrl+Z)">上一步</button>
       <span id="edStatus" class="ed-status"></span>
       <button id="resetBtn" class="ed-btn">還原</button>

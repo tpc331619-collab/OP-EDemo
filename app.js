@@ -52,8 +52,9 @@
     return s;
   }
 
-  function renderList(items, ordered) {
+  function renderList(items, ordered, start) {
     const tag = ordered ? 'ol' : 'ul';
+    const startAttr = ordered && Number(start) > 1 ? ` start="${Number(start)}"` : '';
     const lis = items
       .map((item) => {
         if (typeof item === 'string') {
@@ -68,7 +69,7 @@
         return `<li>${label}${text}${imgHtml}${children}</li>`;
       })
       .join('');
-    return `<${tag}>${lis}</${tag}>`;
+    return `<${tag}${startAttr}>${lis}</${tag}>`;
   }
 
   const CALLOUT_ICONS = {
@@ -88,7 +89,7 @@
         return `<h3${idAttr}>${formatInline(block.text)}</h3>`;
       }
       case 'list':
-        return renderList(block.items, Boolean(block.ordered));
+        return renderList(block.items, Boolean(block.ordered), block.start);
       case 'callout': {
         const variant = block.variant || 'info';
         const icon = block.icon !== undefined ? block.icon : (CALLOUT_ICONS[variant] || '');
@@ -166,7 +167,46 @@
     tocEl.innerHTML = links.join('');
   }
 
-  root.innerHTML = renderHeader() + renderSections();
+  function renderCover() {
+    const c = data.cover;
+    if (!c || !c.enabled) return '';
+    return `
+      <section class="doc-cover">
+        <div class="doc-cover-banner"></div>
+        <div class="doc-cover-body">
+          ${c.eyebrow ? `<div class="doc-cover-eyebrow">${formatInline(c.eyebrow)}</div>` : ''}
+          <h1 class="doc-cover-title">${formatInline(c.title || stripTags(data.title))}</h1>
+          ${c.subtitle ? `<div class="doc-cover-sub">${formatInline(c.subtitle)}</div>` : ''}
+        </div>
+        <div class="doc-cover-bottom">
+          ${c.meta ? `<div class="doc-cover-meta">${formatInline(c.meta)}</div>` : ''}
+          ${c.copyright ? `<div class="doc-cover-copyright">${formatInline(c.copyright)}</div>` : ''}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderTocPage() {
+    if (!data.showTocPage) return '';
+    const items = [];
+    (data.sections || []).forEach((sec) => {
+      const cls = sec.isPart ? ' class="doc-toc-part"' : '';
+      items.push(`<li${cls}><a href="#${escapeHtml(sec.id)}">${escapeHtml(stripTags(sec.title))}</a></li>`);
+      (sec.blocks || []).forEach((b) => {
+        if (b.type === 'heading' && b.id) {
+          items.push(`<li class="doc-toc-sub"><a href="#${escapeHtml(b.id)}">${escapeHtml(stripTags(b.text))}</a></li>`);
+        }
+      });
+    });
+    return `
+      <section class="doc-toc-page">
+        <h2>目錄</h2>
+        <ul class="doc-toc-list">${items.join('')}</ul>
+      </section>
+    `;
+  }
+
+  root.innerHTML = renderCover() + renderTocPage() + renderHeader() + renderSections();
   if (data.footer) footerEl.innerHTML = formatInline(data.footer);
   buildToc();
 
