@@ -9,8 +9,18 @@
   const sidebarBrand = document.getElementById('sidebarBrand');
   const searchInput = document.getElementById('searchInput');
 
-  document.title = data.title;
-  topbarTitle.textContent = data.shortTitle || data.title;
+  function stripTags(str) {
+    return String(str || '')
+      .replace(/\[\/?(?:紅|藍|綠|橘|小|大|特大|底線|紅框)\]/g, '')
+      .replace(/\[(?:色|底):#[0-9a-fA-F]{6}\]/g, '')
+      .replace(/\[\/(?:色|底)\]/g, '')
+      .replace(/\*\*|==|`/g, '')
+      .replace(/\r?\n/g, ' ')
+      .trim();
+  }
+
+  document.title = stripTags(data.title);
+  topbarTitle.textContent = stripTags(data.shortTitle || data.title);
   if (data.brand) sidebarBrand.textContent = data.brand;
 
   function escapeHtml(str) {
@@ -26,7 +36,19 @@
     s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/==(.+?)==/g, '<mark>$1</mark>');
     s = s.replace(/`(.+?)`/g, '<code>$1</code>');
+    s = s.replace(/\[紅\]([\s\S]+?)\[\/紅\]/g, '<span class="tc-red">$1</span>');
+    s = s.replace(/\[藍\]([\s\S]+?)\[\/藍\]/g, '<span class="tc-blue">$1</span>');
+    s = s.replace(/\[綠\]([\s\S]+?)\[\/綠\]/g, '<span class="tc-green">$1</span>');
+    s = s.replace(/\[橘\]([\s\S]+?)\[\/橘\]/g, '<span class="tc-orange">$1</span>');
+    s = s.replace(/\[小\]([\s\S]+?)\[\/小\]/g, '<span class="ts-sm">$1</span>');
+    s = s.replace(/\[大\]([\s\S]+?)\[\/大\]/g, '<span class="ts-lg">$1</span>');
+    s = s.replace(/\[特大\]([\s\S]+?)\[\/特大\]/g, '<span class="ts-xl">$1</span>');
+    s = s.replace(/\[底線\]([\s\S]+?)\[\/底線\]/g, '<span class="fmt-underline">$1</span>');
+    s = s.replace(/\[紅框\]([\s\S]+?)\[\/紅框\]/g, '<span class="fmt-redbox">$1</span>');
+    s = s.replace(/\[色:(#[0-9a-fA-F]{6})\]([\s\S]+?)\[\/色\]/g, '<span style="color:$1">$2</span>');
+    s = s.replace(/\[底:(#[0-9a-fA-F]{6})\]([\s\S]+?)\[\/底\]/g, '<span class="fmt-bg" style="background:$1">$2</span>');
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/\r?\n/g, '<br />');
     return s;
   }
 
@@ -39,8 +61,11 @@
         }
         const label = item.label ? `<strong>${formatInline(item.label)}：</strong>` : '';
         const text = item.text ? formatInline(item.text) : '';
+        const imgHtml = item.image
+          ? `<figure class="doc-figure" style="margin:10px 0 6px;"><img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.label || '步驟圖片')}" loading="lazy" /></figure>`
+          : '';
         const children = item.children ? renderList(item.children, item.ordered) : '';
-        return `<li>${label}${text}${children}</li>`;
+        return `<li>${label}${text}${imgHtml}${children}</li>`;
       })
       .join('');
     return `<${tag}>${lis}</${tag}>`;
@@ -108,6 +133,14 @@
   function renderSections() {
     return (data.sections || [])
       .map((sec) => {
+        if (sec.isPart) {
+          return `
+            <section class="doc-section doc-part" id="${escapeHtml(sec.id)}">
+              <h1>${formatInline(sec.title)}</h1>
+              ${sec.intro ? `<p class="doc-intro">${formatInline(sec.intro)}</p>` : ''}
+            </section>
+          `;
+        }
         const blocksHtml = (sec.blocks || []).map(renderBlock).join('');
         return `
           <section class="doc-section" id="${escapeHtml(sec.id)}">
@@ -122,10 +155,11 @@
   function buildToc() {
     const links = [];
     (data.sections || []).forEach((sec) => {
-      links.push(`<a href="#${escapeHtml(sec.id)}" data-target="${escapeHtml(sec.id)}">${escapeHtml(sec.title)}</a>`);
+      const cls = sec.isPart ? ' class="toc-part"' : '';
+      links.push(`<a${cls} href="#${escapeHtml(sec.id)}" data-target="${escapeHtml(sec.id)}">${escapeHtml(stripTags(sec.title))}</a>`);
       (sec.blocks || []).forEach((b) => {
         if (b.type === 'heading' && b.id) {
-          links.push(`<a class="toc-sub" href="#${escapeHtml(b.id)}" data-target="${escapeHtml(b.id)}">${escapeHtml(b.text)}</a>`);
+          links.push(`<a class="toc-sub" href="#${escapeHtml(b.id)}" data-target="${escapeHtml(b.id)}">${escapeHtml(stripTags(b.text))}</a>`);
         }
       });
     });
@@ -198,32 +232,20 @@
     localStorage.setItem('manual-theme', next);
   });
 
-  // 字體大小調整 (85% ~ 145%)
-  const FONT_MIN = 0.85;
-  const FONT_MAX = 1.45;
-  const FONT_STEP = 0.1;
-  let fontScale = parseFloat(localStorage.getItem('manual-font-scale')) || 1;
-  fontScale = Math.min(FONT_MAX, Math.max(FONT_MIN, fontScale));
+  // 字體大小三段切換 (小 / 中 / 大)
+  const fontBtns = Array.from(document.querySelectorAll('.font-seg'));
+  let fontScale = localStorage.getItem('manual-font-scale') || '1';
+  if (!['0.9', '1', '1.2'].includes(fontScale)) fontScale = '1';
 
-  const fontDecBtn = document.getElementById('fontDecBtn');
-  const fontIncBtn = document.getElementById('fontIncBtn');
-
-  function applyFontScale() {
-    document.documentElement.style.setProperty('--font-scale', fontScale.toFixed(2));
-    localStorage.setItem('manual-font-scale', fontScale.toFixed(2));
-    fontDecBtn.disabled = fontScale <= FONT_MIN + 0.01;
-    fontIncBtn.disabled = fontScale >= FONT_MAX - 0.01;
+  function applyFontScale(val) {
+    fontScale = val;
+    document.documentElement.style.setProperty('--font-scale', val);
+    localStorage.setItem('manual-font-scale', val);
+    fontBtns.forEach((b) => b.classList.toggle('active', b.dataset.font === val));
   }
 
-  fontDecBtn.addEventListener('click', () => {
-    fontScale = Math.max(FONT_MIN, +(fontScale - FONT_STEP).toFixed(2));
-    applyFontScale();
-  });
-  fontIncBtn.addEventListener('click', () => {
-    fontScale = Math.min(FONT_MAX, +(fontScale + FONT_STEP).toFixed(2));
-    applyFontScale();
-  });
-  applyFontScale();
+  fontBtns.forEach((b) => b.addEventListener('click', () => applyFontScale(b.dataset.font)));
+  applyFontScale(fontScale);
 
   // 列印 / 匯出 PDF
   document.getElementById('printBtn').addEventListener('click', () => window.print());

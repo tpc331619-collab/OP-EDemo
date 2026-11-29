@@ -23,6 +23,36 @@
   const previewRoot = document.getElementById('previewRoot');
   const previewFrame = document.getElementById('previewFrame');
   const statusEl = document.getElementById('edStatus');
+  const undoBtn = document.getElementById('undoBtn');
+  const collapsed = { meta: true, sections: {} };
+  const undoStack = [];
+  let lastInputSnap = 0;
+
+  function updateUndoBtn() {
+    undoBtn.disabled = undoStack.length === 0;
+  }
+
+  function pushHistory() {
+    undoStack.push(JSON.stringify(state));
+    if (undoStack.length > 50) undoStack.shift();
+    updateUndoBtn();
+  }
+
+  function performUndo() {
+    if (!undoStack.length) return;
+    state = JSON.parse(undoStack.pop());
+    updateUndoBtn();
+    renderEditor();
+    statusEl.textContent = '已復原上一步';
+  }
+
+  function getSecKey(sec, idx) {
+    return sec.id || `idx-${idx}`;
+  }
+
+  (state.sections || []).forEach((s, idx) => {
+    collapsed.sections[getSecKey(s, idx)] = true;
+  });
 
   function escapeHtml(str) {
     return String(str ?? '')
@@ -40,7 +70,19 @@
     s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/==(.+?)==/g, '<mark>$1</mark>');
     s = s.replace(/`(.+?)`/g, '<code>$1</code>');
+    s = s.replace(/\[紅\]([\s\S]+?)\[\/紅\]/g, '<span class="tc-red">$1</span>');
+    s = s.replace(/\[藍\]([\s\S]+?)\[\/藍\]/g, '<span class="tc-blue">$1</span>');
+    s = s.replace(/\[綠\]([\s\S]+?)\[\/綠\]/g, '<span class="tc-green">$1</span>');
+    s = s.replace(/\[橘\]([\s\S]+?)\[\/橘\]/g, '<span class="tc-orange">$1</span>');
+    s = s.replace(/\[小\]([\s\S]+?)\[\/小\]/g, '<span class="ts-sm">$1</span>');
+    s = s.replace(/\[大\]([\s\S]+?)\[\/大\]/g, '<span class="ts-lg">$1</span>');
+    s = s.replace(/\[特大\]([\s\S]+?)\[\/特大\]/g, '<span class="ts-xl">$1</span>');
+    s = s.replace(/\[底線\]([\s\S]+?)\[\/底線\]/g, '<span class="fmt-underline">$1</span>');
+    s = s.replace(/\[紅框\]([\s\S]+?)\[\/紅框\]/g, '<span class="fmt-redbox">$1</span>');
+    s = s.replace(/\[色:(#[0-9a-fA-F]{6})\]([\s\S]+?)\[\/色\]/g, '<span style="color:$1">$2</span>');
+    s = s.replace(/\[底:(#[0-9a-fA-F]{6})\]([\s\S]+?)\[\/底\]/g, '<span class="fmt-bg" style="background:$1">$2</span>');
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/\r?\n/g, '<br />');
     return s;
   }
 
@@ -53,8 +95,11 @@
         if (typeof item === 'string') return `<li>${formatInline(item)}</li>`;
         const label = item.label ? `<strong>${formatInline(item.label)}：</strong>` : '';
         const text = item.text ? formatInline(item.text) : '';
+        const imgHtml = item.image
+          ? `<figure class="doc-figure" style="margin:10px 0 6px;"><img src="${escapeHtml(item.image)}" alt="${escapeAttr(item.label || '步驟圖片')}" /></figure>`
+          : '';
         const children = item.children?.length ? renderPreviewList(item.children, item.ordered) : '';
-        return `<li>${label}${text}${children}</li>`;
+        return `<li>${label}${text}${imgHtml}${children}</li>`;
       })
       .join('');
     return `<${tag}>${lis}</${tag}>`;
@@ -94,22 +139,54 @@
 
   function renderPreview() {
     const badges = (state.meta || []).filter(Boolean).map((m) => `<span class="badge">${formatInline(m)}</span>`).join('');
+    const metaHidden = collapsed.meta ? ' style="display:none;"' : '';
+    const metaDim = collapsed.meta ? ' pv-dimmed' : '';
     const secs = (state.sections || [])
-      .map((s) => `<section class="doc-section"><h2>${formatInline(s.title)}</h2>${(s.blocks || []).map(renderPreviewBlock).join('')}</section>`)
+      .map((s, idx) => {
+        const key = getSecKey(s, idx);
+        const isCol = Boolean(collapsed.sections[key]);
+        const arrow = isCol ? '▸' : '▾';
+        const secDim = isCol ? ' pv-dimmed' : '';
+        if (s.isPart) {
+          const partBody = isCol || !s.intro ? '' : `<p class="doc-intro">${formatInline(s.intro)}</p>`;
+          return `<section class="doc-section doc-part${secDim}" data-pv-key="${escapeAttr(key)}"><h1 data-pv-toggle="${escapeAttr(key)}" style="cursor:pointer;" title="點擊收折/展開">${arrow} ${formatInline(s.title)}</h1>${partBody}</section>`;
+        }
+        const bodyHtml = isCol ? '' : (s.blocks || []).map(renderPreviewBlock).join('');
+        return `<section class="doc-section${secDim}" data-pv-key="${escapeAttr(key)}"><h2 data-pv-toggle="${escapeAttr(key)}" style="cursor:pointer;" title="點擊收折/展開">${arrow} ${formatInline(s.title)}</h2>${bodyHtml}</section>`;
+      })
       .join('');
+    const metaArrow = collapsed.meta ? '▸' : '▾';
     previewRoot.innerHTML = `
-      <header class="doc-header">
-        <h1 class="doc-title">${formatInline(state.title)}</h1>
-        ${badges ? `<div class="doc-meta">${badges}</div>` : ''}
-        ${state.intro ? `<p class="doc-intro">${formatInline(state.intro)}</p>` : ''}
+      <header class="doc-header${metaDim}" data-pv-key="meta">
+        <h1 class="doc-title" data-pv-toggle="meta" style="cursor:pointer;" title="點擊收折/展開">${metaArrow} ${formatInline(state.title)}</h1>
+        <div${metaHidden}>
+          ${badges ? `<div class="doc-meta">${badges}</div>` : ''}
+          ${state.intro ? `<p class="doc-intro">${formatInline(state.intro)}</p>` : ''}
+        </div>
       </header>
       ${secs}
       ${state.footer ? `<footer class="manual-footer">${formatInline(state.footer)}</footer>` : ''}
     `;
+    const raw = JSON.stringify(state);
+    const mb = (new Blob([raw]).size / (1024 * 1024)).toFixed(2);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      statusEl.textContent = '已自動暫存草稿';
-    } catch {}
+      localStorage.setItem(STORAGE_KEY, raw);
+      if (Number(mb) >= 4) {
+        statusEl.style.color = '#fbbf24';
+        statusEl.textContent = `⚠️ 暫存將滿 (${mb} / 5 MB)`;
+      } else {
+        statusEl.style.color = '#93c5fd';
+        statusEl.textContent = `已暫存 (${mb} / 5 MB)`;
+      }
+      window._quotaWarned = false;
+    } catch {
+      statusEl.style.color = '#f87171';
+      statusEl.textContent = `🚨 超過 5 MB 上限 (${mb} MB)，請直接按「佈署」存檔！`;
+      if (!window._quotaWarned) {
+        window._quotaWarned = true;
+        alert(`目前圖片總容量已達 ${mb} MB，超過瀏覽器 5 MB 草稿暫存上限！\n編輯仍可繼續，但請務必按右上角「佈署」存檔，勿直接重整網頁。`);
+      }
+    }
   }
 
   function moveItem(arr, idx, dir) {
@@ -146,11 +223,27 @@
                 .map((it, iIdx) => {
                   const lbl = typeof it === 'string' ? '' : (it.label || '');
                   const txt = typeof it === 'string' ? it : (it.text || '');
+                  const imgSrc = typeof it === 'string' ? '' : (it.image || '');
+                  const showImg = Boolean(imgSrc || (typeof it === 'object' && it._showImg));
+                  const imgBox = showImg
+                    ? `
+                      <div class="ed-paste-zone" tabindex="0" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" style="grid-column:1/-1;border:1.5px dashed #94a3b8;border-radius:6px;padding:6px 10px;background:#f8fafc;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.8rem;color:#475569;margin-bottom:4px;">
+                        <span>點此按 <strong>Ctrl+V</strong> 貼截圖，或</span>
+                        <label class="ed-btn-sm" style="display:inline-block;">
+                          📁 上傳圖片
+                          <input type="file" accept="image/*" hidden data-img-upload="1" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" />
+                        </label>
+                        ${imgSrc ? `<span style="color:#16a34a;font-weight:600;">✓ 已附圖</span><button type="button" class="ed-btn-sm ed-btn-danger" data-action="del-item-img" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}">移除圖片</button>` : ''}
+                      </div>
+                    `
+                    : '';
                   return `
-                    <div class="ed-list-item">
+                    <div class="ed-list-item" style="grid-template-columns:130px 1fr auto auto;">
                       <input class="ed-input" placeholder="項目標題(選填)" value="${escapeAttr(lbl)}" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" data-lfield="label" />
                       <input class="ed-input" placeholder="項目內容" value="${escapeAttr(txt)}" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" data-lfield="text" />
-                      <button class="ed-btn-sm ed-btn-danger" data-action="del-item" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}">✕</button>
+                      <button type="button" class="ed-btn-sm" data-action="toggle-item-img" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}" title="在此項目下方插入圖片">${imgSrc ? '🖼️✓' : '🖼️'}</button>
+                      <button type="button" class="ed-btn-sm ed-btn-danger" data-action="del-item" data-sec="${sIdx}" data-blk="${bIdx}" data-item="${iIdx}">✕</button>
+                      ${imgBox}
                     </div>
                   `;
                 })
@@ -190,9 +283,9 @@
 
             const typeNames = { paragraph: '段落', heading: '子標題', list: '條列清單', callout: '提醒標示框', table: '表格', image: '圖片 / 截圖' };
             return `
-              <div class="ed-block">
+              <div class="ed-block" draggable="true" data-drag-blk="1" data-sec="${sIdx}" data-blk="${bIdx}">
                 <div class="ed-row" style="justify-content:space-between;">
-                  <strong style="font-size:0.82rem;color:#475569;">${typeNames[blk.type] || blk.type}</strong>
+                  <strong style="font-size:0.82rem;color:#475569;"><span class="ed-drag-handle" title="按住拖移調整順序">⋮⋮</span>${typeNames[blk.type] || blk.type}</strong>
                   <div class="ed-row" style="margin:0;">
                     <button class="ed-btn-sm" data-action="blk-up" data-sec="${sIdx}" data-blk="${bIdx}">↑</button>
                     <button class="ed-btn-sm" data-action="blk-down" data-sec="${sIdx}" data-blk="${bIdx}">↓</button>
@@ -205,16 +298,35 @@
           })
           .join('');
 
-        return `
-          <div class="ed-card">
-            <div class="ed-row" style="justify-content:space-between;">
-              <strong>章節 ${sIdx + 1}</strong>
-              <div class="ed-row" style="margin:0;">
-                <button class="ed-btn-sm" data-action="sec-up" data-sec="${sIdx}">↑ 上移</button>
-                <button class="ed-btn-sm" data-action="sec-down" data-sec="${sIdx}">↓ 下移</button>
-                <button class="ed-btn-sm ed-btn-danger" data-action="sec-del" data-sec="${sIdx}">刪除章節</button>
+        const secKey = getSecKey(sec, sIdx);
+        const isCol = Boolean(collapsed.sections[secKey]);
+        const arrow = isCol ? '▸' : '▾';
+        if (sec.isPart) {
+          const partBody = isCol
+            ? ''
+            : `
+              <label class="ed-label">篇名（大主題標題）</label>
+              <input class="ed-input" data-sec="${sIdx}" data-sfield="title" value="${escapeAttr(sec.title)}" />
+              <label class="ed-label">前言說明（選填）</label>
+              <textarea class="ed-textarea" data-sec="${sIdx}" data-sfield="intro">${escapeHtml(sec.intro || '')}</textarea>
+            `;
+          return `
+            <div class="ed-card" draggable="true" data-drag-sec="1" data-sec="${sIdx}" style="border-color:#93c5fd;background:#eff6ff;">
+              <div class="ed-row" style="justify-content:space-between;${isCol ? 'margin-bottom:0;' : ''}">
+                <strong data-action="toggle-sec" data-key="${escapeAttr(secKey)}" style="cursor:pointer;user-select:none;color:#1e40af;"><span class="ed-drag-handle" title="按住拖移調整順序">⋮⋮</span>${arrow} 篇名（大主題）${isCol && sec.title ? `：${escapeHtml(sec.title)}` : ''}</strong>
+                <div class="ed-row" style="margin:0;">
+                  <button class="ed-btn-sm" data-action="sec-up" data-sec="${sIdx}">↑ 上移</button>
+                  <button class="ed-btn-sm" data-action="sec-down" data-sec="${sIdx}">↓ 下移</button>
+                  <button class="ed-btn-sm ed-btn-danger" data-action="sec-del" data-sec="${sIdx}">刪除</button>
+                </div>
               </div>
+              ${partBody}
             </div>
+          `;
+        }
+        const secBody = isCol
+          ? ''
+          : `
             <input class="ed-input" value="${escapeAttr(sec.title)}" data-sec="${sIdx}" data-sfield="title" placeholder="章節標題" />
             ${blocksHtml}
             <div class="ed-row" style="margin-top:10px;margin-bottom:0;">
@@ -225,14 +337,28 @@
               <button class="ed-btn-sm" data-action="add-blk" data-type="table" data-sec="${sIdx}">＋ 表格</button>
               <button class="ed-btn-sm" data-action="add-blk" data-type="image" data-sec="${sIdx}">＋ 圖片/截圖</button>
             </div>
+          `;
+
+        return `
+          <div class="ed-card" draggable="true" data-drag-sec="1" data-sec="${sIdx}">
+            <div class="ed-row" style="justify-content:space-between;${isCol ? 'margin-bottom:0;' : ''}">
+              <strong data-action="toggle-sec" data-key="${escapeAttr(secKey)}" style="cursor:pointer;user-select:none;"><span class="ed-drag-handle" title="按住拖移調整順序">⋮⋮</span>${arrow} 章節 ${sIdx + 1}${isCol && sec.title ? `：${escapeHtml(sec.title)}` : ''}</strong>
+              <div class="ed-row" style="margin:0;">
+                <button class="ed-btn-sm" data-action="sec-up" data-sec="${sIdx}">↑ 上移</button>
+                <button class="ed-btn-sm" data-action="sec-down" data-sec="${sIdx}">↓ 下移</button>
+                <button class="ed-btn-sm ed-btn-danger" data-action="sec-del" data-sec="${sIdx}">刪除章節</button>
+              </div>
+            </div>
+            ${secBody}
           </div>
         `;
       })
       .join('');
 
-    formEl.innerHTML = `
-      <div class="ed-card">
-        <strong>基本資訊</strong>
+    const metaArrow = collapsed.meta ? '▸' : '▾';
+    const metaBody = collapsed.meta
+      ? ''
+      : `
         <label class="ed-label">主標題</label>
         <input class="ed-input" data-root="title" value="${escapeAttr(state.title)}" />
         <label class="ed-label">上方小標題 / 品牌名稱</label>
@@ -246,15 +372,37 @@
         <textarea class="ed-textarea" data-root="intro">${escapeHtml(state.intro || '')}</textarea>
         <label class="ed-label">頁尾備註</label>
         <input class="ed-input" data-root="footer" value="${escapeAttr(state.footer || '')}" />
+      `;
+
+    formEl.innerHTML = `
+      <div class="ed-card">
+        <div class="ed-row" style="justify-content:space-between;${collapsed.meta ? 'margin-bottom:0;' : ''}">
+          <strong data-action="toggle-meta" style="cursor:pointer;user-select:none;">${metaArrow} 封面與前言</strong>
+          <div class="ed-row" style="margin:0;">
+            <button class="ed-btn-sm" data-action="expand-all" title="全部展開">＋ 全開</button>
+            <button class="ed-btn-sm" data-action="collapse-all" title="全部收合">－ 全閉</button>
+          </div>
+        </div>
+        ${metaBody}
       </div>
       ${sectionsHtml}
-      <button class="ed-btn ed-btn-primary" style="width:100%;" data-action="add-sec">＋ 新增章節</button>
+      <div class="ed-row" style="margin:0;">
+        <button class="ed-btn ed-btn-primary" style="flex:1;" data-action="add-sec">＋ 新增章節</button>
+        <button class="ed-btn" style="flex:1;background:#0f172a;color:#fff;" data-action="add-part">＋ 新增篇名</button>
+      </div>
     `;
     renderPreview();
   }
 
   formEl.addEventListener('input', (e) => {
     const t = e.target;
+    const now = Date.now();
+    if (!e.isTrusted) {
+      lastInputSnap = now;
+    } else if (now - lastInputSnap > 900) {
+      pushHistory();
+      lastInputSnap = now;
+    }
     if (t.dataset.root) {
       const k = t.dataset.root;
       state[k] = k === 'meta' ? t.value.split(/[、,，]/).map((x) => x.trim()).filter(Boolean) : t.value;
@@ -291,15 +439,52 @@
     const bIdx = Number(btn.dataset.blk);
     const iIdx = Number(btn.dataset.item);
 
-    if (act === 'add-sec') {
+    if (act === 'expand-all') {
+      collapsed.meta = false;
+      (state.sections || []).forEach((s, idx) => {
+        collapsed.sections[getSecKey(s, idx)] = false;
+      });
+      renderEditor();
+      return;
+    } else if (act === 'collapse-all') {
+      collapsed.meta = true;
+      (state.sections || []).forEach((s, idx) => {
+        collapsed.sections[getSecKey(s, idx)] = true;
+      });
+      renderEditor();
+      return;
+    } else if (act === 'toggle-meta') {
+      collapsed.meta = !collapsed.meta;
+      renderEditor();
+      if (!collapsed.meta) {
+        previewRoot.querySelector('[data-pv-key="meta"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    } else if (act === 'toggle-sec') {
+      const key = btn.dataset.key;
+      collapsed.sections[key] = !collapsed.sections[key];
+      renderEditor();
+      if (!collapsed.sections[key]) {
+        previewRoot.querySelector(`[data-pv-key="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    } else if (act === 'add-sec') {
+      pushHistory();
       state.sections.push({ id: `sec-${Date.now()}`, title: '新章節標題', blocks: [{ type: 'paragraph', text: '請輸入內容...' }] });
+    } else if (act === 'add-part') {
+      pushHistory();
+      state.sections.push({ id: `part-${Date.now()}`, isPart: true, title: '新篇名標題', intro: '' });
     } else if (act === 'sec-up') {
+      pushHistory();
       moveItem(state.sections, sIdx, -1);
     } else if (act === 'sec-down') {
+      pushHistory();
       moveItem(state.sections, sIdx, 1);
     } else if (act === 'sec-del') {
+      pushHistory();
       state.sections.splice(sIdx, 1);
     } else if (act === 'add-blk') {
+      pushHistory();
       const type = btn.dataset.type;
       const templates = {
         paragraph: { type: 'paragraph', text: '請輸入段落文字' },
@@ -311,15 +496,31 @@
       };
       state.sections[sIdx].blocks.push(templates[type]);
     } else if (act === 'blk-up') {
+      pushHistory();
       moveItem(state.sections[sIdx].blocks, bIdx, -1);
     } else if (act === 'blk-down') {
+      pushHistory();
       moveItem(state.sections[sIdx].blocks, bIdx, 1);
     } else if (act === 'blk-del') {
+      pushHistory();
       state.sections[sIdx].blocks.splice(bIdx, 1);
     } else if (act === 'add-item') {
+      pushHistory();
       state.sections[sIdx].blocks[bIdx].items.push({ label: '', text: '新條列項目' });
     } else if (act === 'del-item') {
+      pushHistory();
       state.sections[sIdx].blocks[bIdx].items.splice(iIdx, 1);
+    } else if (act === 'toggle-item-img') {
+      const items = state.sections[sIdx].blocks[bIdx].items;
+      if (typeof items[iIdx] === 'string') items[iIdx] = { label: '', text: items[iIdx] };
+      items[iIdx]._showImg = !items[iIdx]._showImg;
+    } else if (act === 'del-item-img') {
+      pushHistory();
+      const it = state.sections[sIdx].blocks[bIdx].items[iIdx];
+      if (typeof it === 'object') {
+        delete it.image;
+        it._showImg = false;
+      }
     }
     renderEditor();
   });
@@ -346,16 +547,101 @@
     });
   }
 
-  async function applyImageFile(sIdx, bIdx, file) {
+  async function applyImageFile(sIdx, bIdx, file, iIdx) {
     if (!file || !file.type.startsWith('image/')) return;
-    state.sections[sIdx].blocks[bIdx].src = await fileToCompressedDataUrl(file);
+    pushHistory();
+    const url = await fileToCompressedDataUrl(file);
+    if (iIdx !== undefined && !Number.isNaN(iIdx)) {
+      const items = state.sections[sIdx].blocks[bIdx].items;
+      if (typeof items[iIdx] === 'string') items[iIdx] = { label: '', text: items[iIdx] };
+      items[iIdx].image = url;
+    } else {
+      state.sections[sIdx].blocks[bIdx].src = url;
+    }
     renderEditor();
   }
+
+  let dragSrc = null;
+  let allowDrag = false;
+  formEl.addEventListener('mousedown', (e) => {
+    allowDrag = Boolean(e.target.closest('.ed-drag-handle'));
+  });
+  formEl.addEventListener('dragstart', (e) => {
+    if (!allowDrag) {
+      e.preventDefault();
+      return;
+    }
+    const blkEl = e.target.closest('[data-drag-blk]');
+    if (blkEl) {
+      e.stopPropagation();
+      dragSrc = { type: 'blk', sIdx: Number(blkEl.dataset.sec), bIdx: Number(blkEl.dataset.blk) };
+      blkEl.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      return;
+    }
+    const secEl = e.target.closest('[data-drag-sec]');
+    if (secEl) {
+      dragSrc = { type: 'sec', sIdx: Number(secEl.dataset.sec) };
+      secEl.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      return;
+    }
+    e.preventDefault();
+  });
+  formEl.addEventListener('dragover', (e) => {
+    if (!dragSrc) return;
+    const selector = dragSrc.type === 'blk' ? '[data-drag-blk]' : '[data-drag-sec]';
+    const target = e.target.closest(selector);
+    if (!target) return;
+    e.preventDefault();
+    formEl.querySelectorAll('.drop-before, .drop-after').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+    const rect = target.getBoundingClientRect();
+    target.classList.add(e.clientY < rect.top + rect.height / 2 ? 'drop-before' : 'drop-after');
+  });
+  formEl.addEventListener('drop', (e) => {
+    if (!dragSrc) return;
+    const selector = dragSrc.type === 'blk' ? '[data-drag-blk]' : '[data-drag-sec]';
+    const target = e.target.closest(selector);
+    if (!target) return;
+    e.preventDefault();
+    const rect = target.getBoundingClientRect();
+    const after = e.clientY >= rect.top + rect.height / 2;
+
+    if (dragSrc.type === 'sec') {
+      let toSec = Number(target.dataset.sec) + (after ? 1 : 0);
+      if (dragSrc.sIdx === toSec || dragSrc.sIdx + 1 === toSec) return;
+      pushHistory();
+      const [moved] = state.sections.splice(dragSrc.sIdx, 1);
+      if (dragSrc.sIdx < toSec) toSec -= 1;
+      state.sections.splice(toSec, 0, moved);
+      dragSrc = null;
+      renderEditor();
+      return;
+    }
+
+    const toSec = Number(target.dataset.sec);
+    let toBlk = Number(target.dataset.blk) + (after ? 1 : 0);
+    if (dragSrc.sIdx === toSec && (dragSrc.bIdx === toBlk || dragSrc.bIdx + 1 === toBlk)) return;
+    pushHistory();
+    const [moved] = state.sections[dragSrc.sIdx].blocks.splice(dragSrc.bIdx, 1);
+    if (dragSrc.sIdx === toSec && dragSrc.bIdx < toBlk) toBlk -= 1;
+    state.sections[toSec].blocks.splice(toBlk, 0, moved);
+    dragSrc = null;
+    renderEditor();
+  });
+  formEl.addEventListener('dragend', () => {
+    dragSrc = null;
+    allowDrag = false;
+    formEl.querySelectorAll('.dragging, .drop-before, .drop-after').forEach((el) => {
+      el.classList.remove('dragging', 'drop-before', 'drop-after');
+    });
+  });
 
   formEl.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset.imgUpload && t.files?.[0]) {
-      applyImageFile(Number(t.dataset.sec), Number(t.dataset.blk), t.files[0]);
+      const iIdx = t.dataset.item !== undefined ? Number(t.dataset.item) : undefined;
+      applyImageFile(Number(t.dataset.sec), Number(t.dataset.blk), t.files[0], iIdx);
     }
   });
 
@@ -366,50 +652,160 @@
     const imgItem = items.find((it) => it.type.startsWith('image/'));
     if (imgItem) {
       e.preventDefault();
-      applyImageFile(Number(zone.dataset.sec), Number(zone.dataset.blk), imgItem.getAsFile());
+      const iIdx = zone.dataset.item !== undefined ? Number(zone.dataset.item) : undefined;
+      applyImageFile(Number(zone.dataset.sec), Number(zone.dataset.blk), imgItem.getAsFile(), iIdx);
     }
+  });
+
+  previewRoot.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-pv-toggle]');
+    if (!t) return;
+    const key = t.dataset.pvToggle;
+    if (key === 'meta') {
+      collapsed.meta = !collapsed.meta;
+    } else {
+      collapsed.sections[key] = !collapsed.sections[key];
+    }
+    renderEditor();
+  });
+
+  let lastSel = { el: null, start: 0, end: 0 };
+  function saveSelection() {
+    const el = document.activeElement;
+    if (el && formEl.contains(el) && 'selectionStart' in el) {
+      lastSel = { el, start: el.selectionStart, end: el.selectionEnd };
+    }
+  }
+  ['mouseup', 'keyup', 'select', 'focusin'].forEach((evt) => formEl.addEventListener(evt, saveSelection));
+
+  function wrapSelection(open, close) {
+    saveSelection();
+    const { el, start, end } = lastSel;
+    if (!el || !formEl.contains(el)) {
+      alert('請先點選或反白要套用格式的文字！');
+      return;
+    }
+    pushHistory();
+    const before = el.value.slice(0, start);
+    const selected = el.value.slice(start, end) || '重點文字';
+    const after = el.value.slice(end);
+    el.value = `${before}${open}${selected}${close}${after}`;
+    el.focus();
+    el.setSelectionRange(start + open.length, start + open.length + selected.length);
+    lastSel = { el, start: el.selectionStart, end: el.selectionEnd };
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  const TEXT_SWATCHES = ['#0f172a', '#475569', '#dc2626', '#e11d48', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#2563eb', '#4f46e5', '#9333ea', '#db2777'];
+  const BG_SWATCHES = ['#ffeb3b', '#fef08a', '#fed7aa', '#fecaca', '#fbcfe8', '#e9d5ff', '#bfdbfe', '#a7f3d0', '#bbf7d0', '#99f6e4', '#e2e8f0', '#fde68a'];
+
+  document.querySelector('[data-palette="text"]').innerHTML = TEXT_SWATCHES.map(
+    (c) => `<button type="button" class="ed-swatch" data-pick-text="${c}" style="background:${c};" title="${c}"></button>`
+  ).join('');
+  document.querySelector('[data-palette="bg"]').innerHTML = BG_SWATCHES.map(
+    (c) => `<button type="button" class="ed-swatch" data-pick-bg="${c}" style="background:${c};" title="${c}"></button>`
+  ).join('');
+
+  const textPalettePop = document.getElementById('textPalettePop');
+  const bgPalettePop = document.getElementById('bgPalettePop');
+  function closePalettes() {
+    textPalettePop.hidden = true;
+    bgPalettePop.hidden = true;
+  }
+
+  const fmtToolbar = document.getElementById('fmtToolbar');
+  fmtToolbar.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+  fmtToolbar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-wrap]');
+    if (btn) {
+      closePalettes();
+      wrapSelection(btn.dataset.wrap, btn.dataset.wrapEnd);
+      return;
+    }
+    if (e.target.id === 'textPaletteBtn') {
+      bgPalettePop.hidden = true;
+      textPalettePop.hidden = !textPalettePop.hidden;
+      return;
+    }
+    if (e.target.id === 'bgPaletteBtn') {
+      textPalettePop.hidden = true;
+      bgPalettePop.hidden = !bgPalettePop.hidden;
+      return;
+    }
+    const textSw = e.target.closest('[data-pick-text]');
+    if (textSw) {
+      closePalettes();
+      wrapSelection(`[色:${textSw.dataset.pickText}]`, '[/色]');
+      return;
+    }
+    const bgSw = e.target.closest('[data-pick-bg]');
+    if (bgSw) {
+      closePalettes();
+      wrapSelection(`[底:${bgSw.dataset.pickBg}]`, '[/底]');
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.ed-palette-wrap')) closePalettes();
+  });
+  document.getElementById('textColorPicker').addEventListener('change', (e) => {
+    closePalettes();
+    wrapSelection(`[色:${e.target.value}]`, '[/色]');
+  });
+  document.getElementById('bgColorPicker').addEventListener('change', (e) => {
+    closePalettes();
+    wrapSelection(`[底:${e.target.value}]`, '[/底]');
   });
 
   document.getElementById('pvDesktop').addEventListener('click', () => previewFrame.classList.remove('mobile'));
   document.getElementById('pvMobile').addEventListener('click', () => previewFrame.classList.add('mobile'));
 
+  undoBtn.addEventListener('click', performUndo);
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      if (undoStack.length) {
+        e.preventDefault();
+        performUndo();
+      }
+    }
+  });
+
   document.getElementById('resetBtn').addEventListener('click', () => {
     if (!confirm('確定要放棄目前編輯，還原為原檔案內容嗎？')) return;
+    pushHistory();
     state = JSON.parse(JSON.stringify(originalData));
     localStorage.removeItem(STORAGE_KEY);
     renderEditor();
   });
 
-  document.getElementById('fileLoader').addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    currentFileName = file.name;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const fn = new Function('window', `${reader.result}; return window.MANUAL_DATA;`);
-        const loaded = fn({});
-        if (loaded && loaded.sections) {
-          state = loaded;
-          renderEditor();
-          statusEl.textContent = `已載入 ${file.name}`;
-        }
-      } catch (err) {
-        alert('無法解析此檔案，請確認格式為說明書資料檔 (.js)');
-      }
-    };
-    reader.readAsText(file, 'utf8');
-  });
+  const exportBtn = document.getElementById('exportBtn');
 
-  document.getElementById('exportBtn').addEventListener('click', () => {
+  exportBtn.addEventListener('click', async () => {
     const output = `/**\n * 說明書資料檔（由本機視覺化編輯器匯出）\n */\nwindow.MANUAL_DATA = ${JSON.stringify(state, null, 2)};\n`;
-    const blob = new Blob([output], { type: 'application/javascript;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = currentFileName;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    alert(`已下載 ${currentFileName}！\n請將它放進 OP-Demo\\manuals\\ 覆蓋原檔，再雙擊 deploy.bat 即可更新上線。`);
+
+    exportBtn.disabled = true;
+    exportBtn.textContent = '⏳ 佈署中...';
+    try {
+      const res = await fetch('/api/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: currentFileName, content: output }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        statusEl.textContent = '✅ 已佈署上線';
+        alert('已儲存並一鍵佈署完成！\n網址：https://op-edemo.web.app');
+      } else {
+        alert(`佈署失敗：\n${data.error || data.output}`);
+      }
+    } catch (err) {
+      alert(`請使用 editor.bat 啟動編輯器！\n錯誤：${err.message}`);
+    } finally {
+      exportBtn.disabled = false;
+      exportBtn.textContent = '佈署';
+    }
   });
 
   renderEditor();

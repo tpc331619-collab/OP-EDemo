@@ -41,6 +41,10 @@
       .ed-btn:hover {
         background: #334155;
       }
+      .ed-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
       .ed-btn-primary {
         background: #2563eb;
         border-color: #2563eb;
@@ -169,24 +173,127 @@
         font-size: 0.8rem;
         color: #93c5fd;
       }
+      .pv-dimmed {
+        opacity: 0.3;
+        transition: opacity 0.18s ease;
+      }
+      .pv-dimmed:hover {
+        opacity: 0.75;
+      }
+      .ed-palette-wrap {
+        position: relative;
+        display: inline-block;
+      }
+      .ed-palette-pop {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        z-index: 60;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 10px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.15);
+        width: 196px;
+      }
+      .ed-palette-pop[hidden] {
+        display: none;
+      }
+      .ed-swatches {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 6px;
+      }
+      .ed-swatch {
+        width: 24px;
+        height: 24px;
+        border-radius: 5px;
+        border: 1px solid rgba(15, 23, 42, 0.18);
+        cursor: pointer;
+        padding: 0;
+      }
+      .ed-swatch:hover {
+        transform: scale(1.12);
+      }
+      .ed-drag-handle {
+        cursor: grab;
+        color: #94a3b8;
+        font-weight: 700;
+        padding: 0 6px 0 2px;
+        user-select: none;
+        letter-spacing: -1px;
+      }
+      .ed-drag-handle:hover {
+        color: #334155;
+      }
+      .ed-block.dragging,
+      .ed-card.dragging {
+        opacity: 0.45;
+      }
+      .ed-block.drop-before,
+      .ed-card.drop-before {
+        box-shadow: 0 -3px 0 0 #2563eb;
+      }
+      .ed-block.drop-after,
+      .ed-card.drop-after {
+        box-shadow: 0 3px 0 0 #2563eb;
+      }
     </style>
   </head>
   <body>
     <div class="ed-bar">
-      <div class="ed-bar-title">📝 本機視覺化說明書編輯器</div>
+      <div class="ed-bar-title" style="margin-right:0;">📝 本機視覺化說明書編輯器</div>
+      <button id="undoBtn" class="ed-btn" style="margin-right:auto;" disabled title="復原上一步 (Ctrl+Z)">上一步</button>
       <span id="edStatus" class="ed-status"></span>
-      <label class="ed-btn" style="display:inline-flex;align-items:center;gap:6px;">
-        📂 載入其他 .js
-        <input id="fileLoader" type="file" accept=".js" hidden />
-      </label>
-      <button id="resetBtn" class="ed-btn">↺ 還原原檔</button>
-      <button id="exportBtn" class="ed-btn ed-btn-primary">💾 匯出並下載 .js</button>
+      <button id="resetBtn" class="ed-btn">還原</button>
+      <button id="exportBtn" class="ed-btn ed-btn-primary">佈署</button>
     </div>
 
     <div class="ed-workspace">
       <div class="ed-panel">
-        <div class="ed-hint">
-          行內標記提示：<code>**粗體**</code>、<code>==螢光提醒==</code>、<code>`按鈕標籤`</code>、<code>[連結文字](https://...)</code>
+        <div id="fmtToolbar" style="position:sticky;top:58px;z-index:30;background:#f8fafc;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;display:flex;flex-direction:column;gap:7px;">
+          <div class="ed-row" style="margin:0;gap:5px;">
+            <span style="font-size:0.75rem;color:#64748b;font-weight:700;">樣式：</span>
+            <button class="ed-btn-sm" data-wrap="**" data-wrap-end="**" title="粗體"><strong>B</strong></button>
+            <button class="ed-btn-sm" data-wrap="[底線]" data-wrap-end="[/底線]" style="text-decoration:underline;">底線</button>
+            <button class="ed-btn-sm" data-wrap="[紅框]" data-wrap-end="[/紅框]" style="border-color:#ef4444;color:#dc2626;font-weight:700;">紅框</button>
+            <button class="ed-btn-sm" data-wrap="`" data-wrap-end="`">標籤</button>
+            <span style="color:#cbd5e1;margin:0 3px;">|</span>
+            <span style="font-size:0.75rem;color:#64748b;font-weight:700;">字級：</span>
+            <button class="ed-btn-sm" data-wrap="[小]" data-wrap-end="[/小]">小字</button>
+            <button class="ed-btn-sm" data-wrap="[大]" data-wrap-end="[/大]">大字</button>
+            <button class="ed-btn-sm" data-wrap="[特大]" data-wrap-end="[/特大]">特大</button>
+          </div>
+          <div class="ed-row" style="margin:0;gap:5px;">
+            <span style="font-size:0.75rem;color:#64748b;font-weight:700;">字色：</span>
+            <button class="ed-btn-sm" data-wrap="[紅]" data-wrap-end="[/紅]" style="color:#dc2626;font-weight:700;">紅字</button>
+            <button class="ed-btn-sm" data-wrap="[藍]" data-wrap-end="[/藍]" style="color:#2563eb;font-weight:700;">藍字</button>
+            <button class="ed-btn-sm" data-wrap="[綠]" data-wrap-end="[/綠]" style="color:#16a34a;font-weight:700;">綠字</button>
+            <button class="ed-btn-sm" data-wrap="[橘]" data-wrap-end="[/橘]" style="color:#d97706;font-weight:700;">橘字</button>
+            <div class="ed-palette-wrap">
+              <button id="textPaletteBtn" class="ed-btn-sm" type="button">🎨 字色色盤 ▾</button>
+              <div id="textPalettePop" class="ed-palette-pop" hidden>
+                <div class="ed-swatches" data-palette="text"></div>
+                <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:0.78rem;color:#475569;cursor:pointer;">
+                  <input id="textColorPicker" type="color" value="#e11d48" style="width:22px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
+                  自訂其他顏色...
+                </label>
+              </div>
+            </div>
+            <span style="color:#cbd5e1;margin:0 3px;">|</span>
+            <span style="font-size:0.75rem;color:#64748b;font-weight:700;">螢光：</span>
+            <button class="ed-btn-sm" data-wrap="==" data-wrap-end="==" style="background:#ffeb3b;color:#1e293b;font-weight:700;">黃螢光</button>
+            <div class="ed-palette-wrap">
+              <button id="bgPaletteBtn" class="ed-btn-sm" type="button">🖍️ 螢光色盤 ▾</button>
+              <div id="bgPalettePop" class="ed-palette-pop" hidden>
+                <div class="ed-swatches" data-palette="bg"></div>
+                <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:0.78rem;color:#475569;cursor:pointer;">
+                  <input id="bgColorPicker" type="color" value="#a7f3d0" style="width:22px;height:22px;padding:0;border:none;background:none;cursor:pointer;" />
+                  自訂其他底色...
+                </label>
+              </div>
+            </div>
+          </div>
         </div>
         <div id="editorForm"></div>
       </div>
