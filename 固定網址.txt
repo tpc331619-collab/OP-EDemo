@@ -1,0 +1,14 @@
+https://op-edemo.web.app?v2
+
+https://op-edemo.web.app
+
+要測剛剛改好的 Line 預覽卡片（避開 Line 舊快取）：先貼 https://op-edemo.web.app?v=2
+以後有新產品（例如 manuals/product-b.js）：貼 https://op-edemo.web.app?doc=product-b
+
+https://op-edemo.web.app 預設就會打開 visitor-proxy.js 這份說明書。
+
+  
+如果你以後想換成別的產品、舊的不用留，直接改寫 manuals/visitor-proxy.js 裡的內容並雙擊 deploy.bat，網址一樣維持 https://op-edemo.web.app 就好。
+
+  
+只有當你想「同一時間讓 A 產品、B 產品兩份並存，各自給不同人看」時，才需要多建一個 manuals/product-b.js 並用 ?doc=product-b 去區分。
