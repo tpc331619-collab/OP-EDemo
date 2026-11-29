@@ -78,11 +78,12 @@
     (function () {
       const params = new URLSearchParams(window.location.search);
       const doc = (params.get('doc') || 'visitor-proxy').replace(/[^a-zA-Z0-9_-]/g, '');
+      const bust = Date.now();
       const script = document.createElement('script');
-      script.src = `manuals/${doc}.js`;
+      script.src = `manuals/${doc}.js?v=${bust}`;
       script.onload = () => {
         const app = document.createElement('script');
-        app.src = 'app.js';
+        app.src = `app.js?v=${bust}`;
         document.body.appendChild(app);
       };
       script.onerror = () => {
