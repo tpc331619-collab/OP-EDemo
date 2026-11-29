@@ -4,10 +4,16 @@
     "ignore": [
       "firebase.json",
       "**/.*",
+      ".git/**",
+      ".firebase/**",
       "**/node_modules/**",
       "dist/**",
       "build-single.mjs",
-      "firebase-debug.log"
+      "*.bat",
+      "*.cmd",
+      "*.ps1",
+      "*.log",
+      "固定網址.txt"
     ],
     "headers": [
       {

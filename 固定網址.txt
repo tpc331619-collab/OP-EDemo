@@ -1,4 +1,5 @@
 https://op-edemo.web.app?v2
+https://op-edemo.web.app?v=3
 
 https://op-edemo.web.app
 
@@ -12,3 +13,13 @@ https://op-edemo.web.app 預設就會打開 visitor-proxy.js 這份說明書。
 
   
 只有當你想「同一時間讓 A 產品、B 產品兩份並存，各自給不同人看」時，才需要多建一個 manuals/product-b.js 並用 ?doc=product-b 去區分。
+
+
+改內容：打開 visitor-proxy.js 修改文字或提醒框，按 Ctrl + S 存檔。
+若要改 Line 預覽卡片的標題或小字，改 index.html 的 og:title / og:description 並存檔
+
+一鍵發布：到 OP-Demo 資料夾雙擊 deploy.bat，等黑框跑完顯示 [OK] Deployed。
+
+完成：直接用 https://op-edemo.web.app 分享即可（舊連結點進去也會自動變成最新版）。
+
+( Git 只負責備份到 GitHub，有空想備份再按就好，發布不需要動它。)
