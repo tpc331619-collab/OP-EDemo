@@ -76,6 +76,16 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    const url = `http://127.0.0.1:${PORT}/editor.html`;
+    console.log(`本機編輯器已在執行中，直接為您開啟：${url}`);
+    exec(`start "" "${url}"`);
+    return;
+  }
+  throw err;
+});
+
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}/editor.html`;
   console.log(`本機編輯器已啟動：${url}`);
